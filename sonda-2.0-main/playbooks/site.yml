@@ -1,0 +1,42 @@
+- name: SONDA 2.0 – bare bones deployment
+  hosts: sonda
+  become: true
+  vars:
+    compose_dir: "{{ sonda_root }}/compose"
+  pre_tasks:
+    - name: Ensure base directories exist
+      file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ sonda_root }}"
+        - "{{ es_data_path }}"
+        - "{{ arkime_data_path }}"
+        - "{{ zeek_logs_path }}"
+        - "{{ suricata_logs_path }}"
+        - "{{ rita_output_path }}"
+        - "{{ compose_dir }}"
+
+  roles:
+    - role: base
+      tags: base
+    - role: raid
+      tags: raid
+    - role: docker_stack
+      tags: docker
+    - role: pki
+      tags: pki
+    - role: elastic
+      tags: elastic
+    - role: arkime
+      tags: arkime
+    - role: zeek
+      tags: zeek
+    - role: suricata
+      tags: suricata
+    - role: rita
+      tags: rita
+    ### Rezygnujemy na ten moment ###
+    #- { role: fleet, when: fleet_server_enabled|bool }
+    #- role: elastic_agent

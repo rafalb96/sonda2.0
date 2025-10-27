@@ -1,0 +1,45 @@
+%YAML 1.1
+---
+vars:
+  default-log-dir: /var/log/suricata
+
+logging:
+  default-log-level: info
+
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: eve.json
+      rotate-interval: 86400
+      community-id: true
+      types:
+        - alert
+        - dns
+        - http
+        - tls
+        - flow
+        - ssh
+        - stats
+
+af-packet:
+  - interface: {{ span_iface }}
+    cluster-type: cluster_flow
+    cluster-id: 98
+    defrag: yes
+    use-mmap: yes
+    ring-size: 200000
+    block-size: 1048576
+    buffer-size: 1048576
+    tpacket-v3: yes
+    threads: auto
+
+detect-engine:
+  - profile: medium
+
+threading:
+  set-cpu-affinity: no
+
+stats:
+  enabled: yes
+  interval: 60

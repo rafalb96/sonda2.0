@@ -1,0 +1,154 @@
+- name: Wait until Elasticsearch health is YELLOW or GREEN
+  shell: |
+    STATUS=$(curl --silent --show-error --cacert {{ pki_root }}/ca/ca.crt -u {{ elastic_username }}:{{ elastic_password }} {{ elastic_http_host }}/_cluster/health | sed -n 's/.*"status":"\([^"]*\)".*/\1/p' || echo "down")
+    [ "$STATUS" = "yellow" ] || [ "$STATUS" = "green" ]
+  register: es_ready
+  retries: 180
+  delay: 2
+  until: es_ready.rc == 0
+
+- name: Ensure arkime directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: 1000
+    group: 1000
+    mode: "0775"
+  loop:
+    - "{{ arkime_data_path }}"
+    - "{{ arkime_data_path }}/etc"
+    - "{{ arkime_data_path }}/pcap"
+    - "{{ arkime_data_path }}/logs"
+
+- name: Fix permissions on Arkime data dir
+  file:
+    path: "{{ arkime_data_path }}"
+    state: directory
+    owner: 1000
+    group: 1000
+    mode: "0775"
+    recurse: true
+
+- name: Remove legacy Arkime config file
+  file:
+    path: "{{ arkime_data_path }}/config.ini"
+    state: absent
+
+- name: Render Arkime config
+  template:
+    src: config.ini
+    dest: "{{ arkime_data_path }}/etc/config.ini"
+    mode: "0644"
+
+- name: Initialize Arkime DB (one-time)
+  shell: |
+    if [ ! -f "{{ arkime_data_path }}/.db_initialized" ]; then
+      printf 'INIT\n' | docker run --rm -i --name arkime-db-init --network sonda \
+        -v "{{ arkime_data_path }}/etc:/opt/arkime/etc" \
+        -v "{{ arkime_data_path }}/pcap:/opt/arkime/pcap" \
+        -v "{{ arkime_data_path }}/logs:/opt/arkime/logs" \
+        -v "{{ pki_root }}/ca:/opt/arkime/certs/ca:ro" \
+        -e NODE_EXTRA_CA_CERTS=/opt/arkime/certs/ca/ca.crt \
+        {{ docker_images.arkime }} \
+        /opt/arkime/db/db.pl --insecure \
+        https://{{ arkime_es_user }}:{{ arkime_es_password }}@elasticsearch:9200 init || exit 1
+    fi
+  args: { executable: /bin/bash }
+
+- name: Mark Arkime DB as initialized
+  file:
+    path: "{{ arkime_data_path }}/.db_initialized"
+    state: touch
+
+- name: Upgrade Arkime DB schema
+  shell: |
+    printf 'UPGRADE\n' | docker run --rm -i --name arkime-db-upgrade --network sonda \
+      -v "{{ arkime_data_path }}/etc:/opt/arkime/etc" \
+      -v "{{ arkime_data_path }}/pcap:/opt/arkime/pcap" \
+      -v "{{ arkime_data_path }}/logs:/opt/arkime/logs" \
+      -v "{{ pki_root }}/ca:/opt/arkime/certs/ca:ro" \
+      -e NODE_EXTRA_CA_CERTS=/opt/arkime/certs/ca/ca.crt \
+      {{ docker_images.arkime }} \
+      /opt/arkime/db/db.pl --insecure \
+      https://{{ arkime_es_user }}:{{ arkime_es_password }}@elasticsearch:9200 upgrade
+  args: { executable: /bin/bash }
+
+- name: Ensure Arkime admin user exists
+  shell: |
+    if [ ! -f "{{ arkime_data_path }}/.admin_created" ]; then
+      docker run --rm --network sonda \
+        -v "{{ arkime_data_path }}/etc:/opt/arkime/etc" \
+        -v "{{ arkime_data_path }}/logs:/opt/arkime/logs" \
+        -v "{{ pki_root }}/ca:/opt/arkime/certs/ca:ro" \
+        -e NODE_EXTRA_CA_CERTS=/opt/arkime/certs/ca/ca.crt \
+        {{ docker_images.arkime }} \
+        /opt/arkime/bin/arkime_add_user.sh {{ arkime_admin_username }} "{{ arkime_admin_username | title }}" {{ arkime_admin_password }} --admin
+    fi
+  args: { executable: /bin/bash }
+
+- name: Mark Arkime admin as created
+  file:
+    path: "{{ arkime_data_path }}/.admin_created"
+    state: touch
+
+- name: Render docker compose for Arkime
+  copy:
+    dest: "{{ compose_dir }}/arkime.yml"
+    mode: "0644"
+    content: |
+      services:
+        arkime-viewer:
+          image: {{ docker_images.arkime }}
+          container_name: arkime-viewer
+          entrypoint: ["/opt/arkime/bin/docker.sh"]
+          command: ["viewer", "-c", "/opt/arkime/etc/config.ini"]
+          environment:
+            - NODE_EXTRA_CA_CERTS=/opt/arkime/certs/ca/ca.crt
+            - CURL_CA_BUNDLE=/opt/arkime/certs/ca/ca.crt
+            - SSL_CERT_FILE=/opt/arkime/certs/ca/ca.crt
+            - ARKIME__elasticsearchVerifyCerts=false
+            - ARKIME__elasticsearchCACert=/opt/arkime/certs/ca/ca.crt
+            - ARKIME__elasticsearchBasicAuth={{ arkime_es_user }}:{{ arkime_es_password }}
+            - ARKIME__elasticsearch=https://elasticsearch:9200
+          volumes:
+            - {{ arkime_data_path }}/etc:/opt/arkime/etc
+            - {{ arkime_data_path }}/pcap:/opt/arkime/pcap
+            - {{ arkime_data_path }}/logs:/opt/arkime/logs
+            - {{ pki_root }}/ca:/opt/arkime/certs/ca:ro
+          ports:
+            - "8005:8005"
+          restart: unless-stopped
+          networks:
+            - sonda
+
+        arkime-capture:
+          image: {{ docker_images.arkime }}
+          container_name: arkime-capture
+          entrypoint: ["/opt/arkime/bin/docker.sh"]
+          command: ["capture", "--insecure", "-c", "/opt/arkime/etc/config.ini"]
+          environment:
+            - NODE_EXTRA_CA_CERTS=/opt/arkime/certs/ca/ca.crt
+            - CURL_CA_BUNDLE=/opt/arkime/certs/ca/ca.crt
+            - SSL_CERT_FILE=/opt/arkime/certs/ca/ca.crt
+            - ARKIME__elasticsearchVerifyCerts=false
+            - ARKIME__elasticsearchCACert=/opt/arkime/certs/ca/ca.crt
+            - ARKIME__elasticsearchBasicAuth={{ arkime_es_user }}:{{ arkime_es_password }}
+            - ARKIME__elasticsearch=https://elasticsearch:9200
+          network_mode: host
+          privileged: true
+          volumes:
+            - {{ arkime_data_path }}/etc:/opt/arkime/etc
+            - {{ arkime_data_path }}/pcap:/opt/arkime/pcap
+            - {{ arkime_data_path }}/logs:/opt/arkime/logs
+            - {{ pki_root }}/ca:/opt/arkime/certs/ca:ro
+          extra_hosts:
+            - "elasticsearch:127.0.0.1"
+          restart: unless-stopped
+
+      networks:
+        sonda:
+          external: true
+
+- name: Up arkime compose
+  shell: docker compose -f "{{ compose_dir }}/arkime.yml" up -d
+  args: { executable: /bin/bash }

@@ -1,0 +1,89 @@
+sonda_name: "sonda-dev"
+sonda_ip_address: "192.168.37.222"
+pki_root: "{{ sonda_root }}/certs"
+
+# Interfejsy
+mgmt_iface: "br0"
+span_iface: "br0"
+
+# Konfiguracja dysków i montowania
+data_mounts:
+  - path: /data1
+    device: /dev/sdc
+    fstype: ext4
+    opts: defaults
+  - path: /data2
+    device: /dev/mapper/ubuntu--vg-logs
+    fstype: ext4
+    opts: defaults
+  - path: /data3
+    device: /dev/sda
+    fstype: ext4
+    opts: defaults
+
+# Ścieżki
+sonda_root: "/opt/sonda"
+es_data_path: "{{ data_mounts[0].path }}/elasticsearch"
+arkime_data_path: "{{ data_mounts[2].path }}/arkime"
+zeek_logs_path: "{{ data_mounts[1].path }}/zeek/logs"
+suricata_logs_path: "{{ data_mounts[1].path }}/suricata/log"
+rita_output_path: "{{ data_mounts[1].path }}/rita/output"
+
+# es_data_path: "{{ sonda_root }}/data/elasticsearch"
+# arkime_data_path: "{{ sonda_root }}/arkime"
+# zeek_logs_path: "{{ sonda_root }}/zeek/logs"
+# suricata_logs_path: "{{ sonda_root }}/suricata/log"
+# rita_output_path: "{{ sonda_root }}/rita/output"
+
+# Wersje / obrazy
+versions:
+  elasticsearch: "9.0.0"
+  kibana: "9.0.0"
+  arkime: "v5.7.1"
+  zeek: "8.0.1"
+  suricata: "8.0.1"
+  rita: "4.8.0"
+  mongodb: "6.0"
+  fleet_server: "9.0.0"
+  elastic_agent: "9.0.0"
+
+docker_images:
+  elasticsearch: "docker.elastic.co/elasticsearch/elasticsearch:{{ versions.elasticsearch }}"
+  kibana: "docker.elastic.co/kibana/kibana:{{ versions.kibana }}"
+  arkime: "ghcr.io/arkime/arkime/arkime:{{ versions.arkime }}"
+  zeek: "zeek/zeek:{{ versions.zeek }}"
+  suricata: "jasonish/suricata:{{ versions.suricata }}"
+  rita: "activecm/rita:{{ versions.rita }}"
+  mongodb: "mongo:{{ versions.mongodb }}"
+  fleet_server: "docker.elastic.co/fleet-server/fleet-server:{{ versions.fleet_server }}"
+  elastic_agent: "docker.elastic.co/elastic-agent/elastic-agent:{{ versions.elastic_agent }}"
+
+elastic_security_enabled: true
+elastic_http_host: "https://localhost:9200"
+elastic_http_host_docker: "https://elasticsearch:9200"
+kibana_http_host: "https://kibana:5601"
+
+elastic_username: "elastic"
+elastic_password: "ChangeMeElastic!"
+kibana_system_password: "ChangeMeKibana!"
+arkime_es_user: "arkime"
+arkime_es_password: "ChangeMeArkime!"
+arkime_admin_username: "admin"
+arkime_admin_password: "ChangeMeAdmin!"
+elastic_agent_username: "elastic-agent"
+elastic_agent_password: "ChangeMeAgent!"
+kibana_encryption_key: "0123456789abcdef0123456789abcdef"
+
+# Fleet Server (opcjonalny)
+fleet_server_enabled: false
+fleet_server:
+  host: "0.0.0.0"
+  port: 8220
+  elasticsearch_host: "{{ elastic_http_host }}"
+  kibana_url: "{{ kibana_http_host }}"
+  service_token: ""
+  policy_id: ""
+
+# Elastic Agent – standalone
+elastic_agent_standalone: true
+elastic_agent_output_elasticsearch: "{{ elastic_http_host_docker }}"

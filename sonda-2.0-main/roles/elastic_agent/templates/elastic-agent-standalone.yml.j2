@@ -1,0 +1,36 @@
+outputs:
+  default:
+    type: elasticsearch
+    hosts: ["{{ elastic_agent_output_elasticsearch }}"]
+    username: "{{ elastic_agent_username }}"
+    password: "{{ elastic_agent_password }}"
+    ssl:
+      certificate_authorities:
+        - "/elastic-agent/ca/ca.crt"
+
+inputs:
+  - type: filestream
+    id: zeek-logs
+    streams:
+      - id: zeek-logs-stream
+        paths:
+          - "{{ zeek_logs_path }}/*.log"
+        parsers:
+          - ndjson:
+              target: ""
+    data_stream:
+      dataset: zeek.logs
+      type: logs
+
+  - type: filestream
+    id: suricata-eve
+    streams:
+      - id: suricata-eve-stream
+        paths:
+          - "{{ suricata_logs_path }}/eve.json"
+        parsers:
+          - ndjson:
+              target: ""
+    data_stream:
+      dataset: suricata.eve
+      type: logs

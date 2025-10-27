@@ -1,0 +1,13 @@
+server.name: kibana
+server.host: 0.0.0.0
+
+server.ssl.enabled: true
+server.ssl.certificate: /usr/share/kibana/config/certs/kibana/kibana.crt
+server.ssl.key: /usr/share/kibana/config/certs/kibana/kibana.key
+
+elasticsearch.hosts: ["{{ elastic_http_host_docker }}"]
+elasticsearch.username: "kibana_system"
+elasticsearch.password: "{{ kibana_system_password }}"
+elasticsearch.ssl.certificateAuthorities: ["/usr/share/kibana/config/certs/ca/ca.crt"]
+
+xpack.encryptedSavedObjects.encryptionKey: "{{ kibana_encryption_key }}"

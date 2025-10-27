@@ -1,0 +1,69 @@
+- name: Ensure PKI directories exist
+  file:
+    path: "{{ pki_root }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ ['ca'] + (pki_services | map(attribute='name') | list) }}"
+
+- name: Generate Root CA private key
+  command: openssl genrsa -out "{{ pki_root }}/ca/ca.key" 4096
+  args:
+    creates: "{{ pki_root }}/ca/ca.key"
+
+- name: Generate Root CA certificate
+  command: >
+    openssl req -x509 -new -nodes
+    -key "{{ pki_root }}/ca/ca.key"
+    -sha256 -days 3650
+    -out "{{ pki_root }}/ca/ca.crt"
+    -subj "/C={{ pki_ca_country }}/ST={{ pki_ca_state }}/L={{ pki_ca_locality }}/O={{ pki_ca_organization }}/CN={{ pki_ca_common_name }}"
+  args:
+    creates: "{{ pki_root }}/ca/ca.crt"
+
+- name: Generate service certificates
+  include_tasks: generate_service.yml
+  loop: "{{ pki_services }}"
+  loop_control:
+    loop_var: pki_service
+
+- name: Secure CA private key
+  file:
+    path: "{{ pki_root }}/ca/ca.key"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Set permissions on service private keys
+  file:
+    path: "{{ pki_root }}/{{ item.name }}/{{ item.name }}.key"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ pki_services }}"
+
+- name: Set permissions on certificates
+  file:
+    path: "{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - "{{ pki_root }}/ca/ca.crt"
+
+- name: Set permissions on service certificates
+  file:
+    path: "{{ pki_root }}/{{ pki_service.name }}/{{ pki_service.name }}.crt"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ pki_services }}"
+  loop_control:
+    loop_var: pki_service
+
+- name: Ensure PKI directories owned by root
+  file:
+    path: "{{ pki_root }}"
+    state: directory
+    owner: root
+    group: root
+    recurse: true

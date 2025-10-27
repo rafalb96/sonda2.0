@@ -1,0 +1,6 @@
+- name: Ensure docker 'sonda' network exists
+  shell: |
+    set -e
+    docker network inspect sonda >/dev/null 2>&1 || docker network create sonda
+  args:
+    executable: /bin/bash

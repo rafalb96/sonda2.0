@@ -1,0 +1,38 @@
+- name: Generate private key for {{ pki_service.common_name }}
+  command: openssl genrsa -out "{{ pki_root }}/{{ pki_service.name }}/{{ pki_service.name }}.key" 4096
+  args:
+    creates: "{{ pki_root }}/{{ pki_service.name }}/{{ pki_service.name }}.key"
+
+- name: Render OpenSSL config for {{ pki_service.common_name }}
+  template:
+    src: openssl-san.cnf.j2
+    dest: "{{ pki_root }}/{{ pki_service.name }}/openssl.cnf"
+    mode: "0644"
+  vars:
+    _dns_entries: "{{ ([pki_service.common_name] + (pki_service.san_dns | default([]))) | reject('equalto', '') | list }}"
+    _ip_entries: "{{ (pki_service.san_ip | default([])) | reject('equalto', '') | list }}"
+    san_list: "{{ ((_dns_entries | map('regex_replace', '^(.*)$', 'DNS:\\1') | list) + (_ip_entries | map('regex_replace', '^(.*)$', 'IP:\\1') | list)) | unique | join(',') }}"
+
+- name: Generate CSR for {{ pki_service.common_name }}
+  command: >
+    openssl req -new
+    -key "{{ pki_root }}/{{ pki_service.name }}/{{ pki_service.name }}.key"
+    -out "{{ pki_root }}/{{ pki_service.name }}/{{ pki_service.name }}.csr"
+    -config "{{ pki_root }}/{{ pki_service.name }}/openssl.cnf"
+  args:
+    creates: "{{ pki_root }}/{{ pki_service.name }}/{{ pki_service.name }}.csr"
+
+- name: Sign certificate for {{ pki_service.common_name }}
+  command: >
+    openssl x509 -req
+    -in "{{ pki_root }}/{{ pki_service.name }}/{{ pki_service.name }}.csr"
+    -CA "{{ pki_root }}/ca/ca.crt"
+    -CAkey "{{ pki_root }}/ca/ca.key"
+    -CAcreateserial
+    -out "{{ pki_root }}/{{ pki_service.name }}/{{ pki_service.name }}.crt"
+    -days {{ pki_service_valid_days }}
+    -sha256
+    -extfile "{{ pki_root }}/{{ pki_service.name }}/openssl.cnf"
+    -extensions req_ext
+  args:
+    creates: "{{ pki_root }}/{{ pki_service.name }}/{{ pki_service.name }}.crt"

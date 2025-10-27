@@ -1,0 +1,32 @@
+- name: Render docker compose for Fleet Server (optional)
+  copy:
+    dest: "{{ compose_dir }}/fleet.yml"
+    mode: "0644"
+    content: |
+      services:
+        fleet-server:
+          image: {{ docker_images.fleet_server }}
+          container_name: fleet-server
+          ports:
+            - "{{ fleet_server.port }}:8220"
+          environment:
+            - FLEET_SERVER_ENABLE=true
+            - FLEET_SERVER_ELASTICSEARCH_HOST={{ fleet_server.elasticsearch_host }}
+            - FLEET_SERVER_ELASTICSEARCH_CA=/etc/pki/ca.crt
+            - FLEET_SERVER_ELASTICSEARCH_USERNAME={{ elastic_username }}
+            - FLEET_SERVER_ELASTICSEARCH_PASSWORD={{ elastic_password }}
+            - FLEET_SERVER_SERVICE_TOKEN={{ fleet_server.service_token }}
+            - FLEET_SERVER_POLICY_ID={{ fleet_server.policy_id }}
+            - KIBANA_FLEET_SETUP=true
+            - KIBANA_HOST={{ fleet_server.kibana_url }}
+          volumes:
+            - {{ pki_root }}/ca/ca.crt:/etc/pki/ca.crt:ro
+          networks:
+            - sonda
+      networks:
+        sonda:
+          external: true
+
+- name: Up Fleet compose (if enabled)
+  shell: docker compose -f "{{ compose_dir }}/fleet.yml" up -d
+  args: { executable: /bin/bash }

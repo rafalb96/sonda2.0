@@ -1,0 +1,15 @@
+- name: Create filesystem on data disks
+  filesystem:
+    fstype: "{{ item.fstype }}"
+    dev: "{{ item.device }}"
+    force: no
+  loop: "{{ data_mounts }}"
+  
+- name: Mount data disks
+  mount:
+    path: "{{ item.path }}"
+    src: "{{ item.device }}"
+    fstype: "{{ item.fstype }}"
+    opts: "{{ item.opts }}"
+    state: mounted
+  loop: "{{ data_mounts }}"

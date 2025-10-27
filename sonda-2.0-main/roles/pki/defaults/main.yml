@@ -1,0 +1,25 @@
+---
+pki_root: "{{ sonda_root }}/certs"
+pki_ca_country: "PL"
+pki_ca_state: "Malopolskie"
+pki_ca_locality: "Krakow"
+pki_ca_organization: "Sonda"
+pki_ca_common_name: "Sonda Root CA"
+pki_service_valid_days: 825
+pki_services:
+  - name: elasticsearch
+    common_name: "elasticsearch"
+    san_dns:
+      - "elasticsearch"
+      - "localhost"
+    san_ip:
+      - "127.0.0.1"
+      - "{{ sonda_ip_address | default('') }}"
+  - name: kibana
+    common_name: "kibana"
+    san_dns:
+      - "kibana"
+      - "localhost"
+    san_ip:
+      - "127.0.0.1"
+      - "{{ sonda_ip_address | default('') }}"

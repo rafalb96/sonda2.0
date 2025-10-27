@@ -1,0 +1,45 @@
+- name: Render docker compose for Elastic Agent (standalone by default)
+  copy:
+    dest: "{{ compose_dir }}/agent.yml"
+    mode: "0644"
+    content: |
+      services:
+        elastic-agent:
+          image: {{ docker_images.elastic_agent }}
+          container_name: elastic-agent
+          user: root
+          environment:
+            - FLEET_ENROLL={{ '0' if elastic_agent_standalone else '1' }}
+          volumes:
+            - {{ sonda_root }}/agent/config:/elastic-agent
+            - /var/run/docker.sock:/var/run/docker.sock
+            - {{ zeek_logs_path }}:{{ zeek_logs_path }}
+            - {{ suricata_logs_path }}:{{ suricata_logs_path }}
+            - {{ pki_root }}/ca:/elastic-agent/ca:ro
+          command: {{ '["run", "-c", "/elastic-agent/elastic-agent.yml", "-e"]' if elastic_agent_standalone else '["run"]' }}
+          networks:
+            - sonda
+      networks:
+        sonda:
+          external: true
+
+- name: Ensure Elastic Agent directories exist
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "/opt/sonda/agent"
+    - "/opt/sonda/agent/config"
+    - "/opt/sonda/agent/data"
+
+- name: Deploy standalone agent config (if standalone)
+  template:
+    src: elastic-agent-standalone.yml.j2
+    dest: "{{ sonda_root }}/agent/config/elastic-agent.yml"
+    mode: "0644"
+  when: elastic_agent_standalone|bool
+
+- name: Up agent compose
+  shell: docker compose -f "{{ compose_dir }}/agent.yml" up -d
+  args: { executable: /bin/bash }

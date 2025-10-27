@@ -1,0 +1,67 @@
+- name: Render docker compose for RITA (Mongo + helper)
+  copy:
+    dest: "{{ compose_dir }}/rita.yml"
+    mode: "0644"
+    content: |
+      services:
+        mongo:
+          image: {{ docker_images.mongodb }}
+          container_name: rita-mongo
+          restart: unless-stopped
+          volumes:
+            - {{ sonda_root }}/rita/mongo:/data/db
+          networks:
+            - sonda
+
+      networks:
+        sonda:
+          external: true
+
+- name: Up RITA (Mongo) compose
+  shell: docker compose -f "{{ compose_dir }}/rita.yml" up -d
+  args: { executable: /bin/bash }
+
+- name: Ensure RITA output path exists
+  file:
+    path: "{{ rita_output_path }}"
+    state: directory
+    mode: "0755"
+
+- name: Install systemd timer for periodic RITA import
+  copy:
+    dest: /etc/systemd/system/rita-import.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=RITA import Zeek logs
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/docker run --rm --network sonda \
+        -v {{ zeek_logs_path }}:/logs -v {{ rita_output_path }}:/output \
+        {{ docker_images.rita }} import /logs --output /output --mongo-uri mongodb://rita-mongo:27017
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Install systemd timer unit
+  copy:
+    dest: /etc/systemd/system/rita-import.timer
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Run RITA import every hour
+
+      [Timer]
+      OnBootSec=2min
+      OnUnitActiveSec=1h
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+- name: Enable and start RITA timer
+  systemd:
+    name: rita-import.timer
+    enabled: true
+    state: started
